@@ -43,7 +43,7 @@ class App:
                              on_open=lambda p: subprocess.Popen(["notepad.exe", p]),
                              files={"Settings": config.SETTINGS_FILE, "Log": LOG_FILE},
                              hotkey=config.HOTKEY, on_language=self.set_language,
-                             on_voice_under=self.set_voice_under)
+                             on_voice_under=self.set_voice_under, on_swap=self.swap)
         self.interp = Interpreter()
         self.interp.on_event = self.island.post
         self.busy = threading.Lock()   # one start/stop at a time
@@ -58,6 +58,22 @@ class App:
         if self.interp.running:
             # load the new voice now, in the background, so the next sentence doesn't wait for it
             threading.Thread(target=self.interp.voices.get, args=(hear,), daemon=True).start()
+
+    def swap(self):
+        """Flip the direction, e.g. Arabic to Hebrew becomes Hebrew to Arabic. In auto mode the new
+        target is the language you spoke last (or the most likely other one)."""
+        from languages import CODES, LANGS
+        speak, hear = config.I_SPEAK, config.THEY_HEAR
+        if speak in LANGS:
+            new_speak, new_hear = hear, speak
+        else:
+            fallback = next(c for c in CODES if c != hear)
+            new_speak, new_hear = hear, (self.interp.last_src if self.interp.last_src not in (None, hear) else fallback)
+        config.save(I_SPEAK=new_speak, THEY_HEAR=new_hear)
+        log(f"Swapped: I speak {new_speak}, they hear {new_hear}")
+        self.island.post("languages")
+        if self.interp.running:
+            threading.Thread(target=self.interp.voices.get, args=(new_hear,), daemon=True).start()
 
     def set_voice_under(self, on):
         """Your real voice quietly under the translation. Applies instantly, even mid-sentence."""

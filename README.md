@@ -68,6 +68,10 @@ and **right-click** it to pick the languages.
 | Amber | Starting, or translating your sentence |
 | Green | On. While you talk it grows with your real voice level |
 
+After each sentence the pill expands to show what you said, what they heard and how many seconds it took. While the
+translation plays, a thin line along its bottom edge shows the progress, so you know when to talk. **Hover** the pill
+for a **Swap** button that flips the direction in one click.
+
 
 ## Under the hood
 
@@ -88,8 +92,10 @@ and **right-click** it to pick the languages.
 - **A global hotkey with no dependencies.** `RegisterHotKey` through `ctypes` on its own message-loop thread, with no
   admin rights and no keyboard hook.
 - **A Dynamic Island in plain tkinter.** A borderless, always-on-top window with a transparent color key and an
-  anti-aliased pill drawn with Pillow. It resizes on a CSS `cubic-bezier(0.22, 1, 0.36, 1)` curve solved with Newton's
-  method, loads its bundled fonts privately through `AddFontResourceExW`, and skips redraws when nothing changed.
+  anti-aliased pill. The window never resizes: the pill is built from four corner images rendered once per radius plus
+  rectangles that only get new coordinates, so a frame costs microseconds. It animates on a CSS
+  `cubic-bezier(0.22, 1, 0.36, 1)` curve solved with Newton's method, on a 1 ms Windows timer (`timeBeginPeriod`), loads
+  its bundled fonts privately through `AddFontResourceExW`, and drops to a slow tick when nothing moves.
 - **Whisper hallucination filter.** It drops the phantom phrases Whisper is known to "hear" in silence, like
   "ترجمة نانسي قنقر" or "Thanks for watching!".
 

@@ -369,6 +369,8 @@ class Interpreter:
         self._stream = None
         self._mixer = None
         self._deaf_until = 0.0        # ignore the mic until then: our own voice is playing on the speakers
+        self._play_end = 0.0          # when the last queued translation finishes playing
+        self.last_src = None          # language of the last sentence you spoke (for Swap in auto mode)
         self.on_event = lambda event, data=None: None   # the island listens here
 
     def _load_models(self):
@@ -447,7 +449,7 @@ class Interpreter:
                     log(f"Heard {len(audio) / SAMPLE_RATE:.1f} s of speech, recognizing...")
                     quiet_since = time.monotonic()
                     self.on_event("thinking")
-                    self._utterances.put(audio)
+                    self._utterances.put((audio, time.monotonic()))
                 elif was_speaking and not segmenter.in_speech:
                     quiet_since = time.monotonic()
                     self.on_event("idle")              # it was just a cough
@@ -455,13 +457,15 @@ class Interpreter:
         def work_loop():
             while self.running:
                 try:
-                    audio = self._utterances.get(timeout=0.5)
+                    audio, heard_at = self._utterances.get(timeout=0.5)
                 except queue.Empty:
                     continue
                 try:
                     dst = config.THEY_HEAR            # read every sentence: you can switch mid-call
                     t0 = time.perf_counter()
                     src, said = self._transcribe(audio)
+                    if src:
+                        self.last_src = src
                     if not said:
                         log("  dropped: nothing understandable in it")
                         self.on_event("idle")
@@ -492,7 +496,8 @@ class Interpreter:
                     log(f"{src.upper()}: {said}")
                     log(f"{dst.upper()}: {shown}   [stt {t1-t0:.1f}s  translate {t2-t1:.1f}s  voice {t3-t2:.1f}s]")
                     self._speech.put((samples, sr))
-                    self.on_event("result", (src, said, dst, shown))
+                    # seconds from the moment you stopped talking until the translation is ready to play
+                    self.on_event("result", (src, said, dst, shown, time.monotonic() - heard_at))
                 except Exception as e:  # keep the call going even if one sentence fails
                     log("  Error on this sentence:", type(e).__name__, str(e)[:300])
                     self.on_event("idle")
@@ -504,6 +509,9 @@ class Interpreter:
                 except queue.Empty:
                     continue
                 self._mixer.add_speech(samples, sr)
+                start = max(time.monotonic(), self._play_end)
+                self._play_end = start + len(samples) / sr
+                self.on_event("speaking", (start, self._play_end))      # the island shows the progress
                 if monitor is not None:
                     # it's audible in the room now: stop listening until it's done, plus a short tail
                     self._deaf_until = time.monotonic() + len(samples) / sr + 0.6
