@@ -54,15 +54,7 @@ Running `Setup.bat` again is always safe: it skips what's done and updates the r
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A["🎙 Your mic"] --> B["Sentence detection<br/><sub>webrtcvad</sub>"]
-    B --> C["Speech to text + language<br/><sub>Whisper large-v3-turbo · GPU</sub>"]
-    C --> D["Translation<br/><sub>Gemma 3 4B via Ollama · GPU</sub>"]
-    D --> E["Voice<br/><sub>Piper · CPU</sub>"]
-    E --> F["Virtual mic<br/><sub>VB-Cable</sub>"]
-    F --> G["📞 Your call"]
-```
+<p align="center"><img src="docs/pipeline.png" alt="You speak, Whisper hears it, Gemma 3 translates it, Piper speaks it, they hear it through VB-Cable"></p>
 
 Your call app listens to the virtual mic instead of your real one, so the other side hears the translation. You can let
 them also hear your own voice quietly underneath, like a TV interpreter, from the island's menu.
