@@ -1,91 +1,159 @@
-# Bridge: live interpreter for calls in Arabic, Hebrew and English
+<p align="center">
+  <img src="docs/banner.png" alt="Bridge: speak your language in any call, they hear theirs" width="100%">
+</p>
 
-**Speak one language in a call. The other person hears another.** Any direction between Arabic, Hebrew and English.
-Runs 100% locally on a Windows laptop (built for an RTX 3050, 6 GB) and works with Zoom, WhatsApp Desktop, Teams,
-Discord, Google Meet, or any app where you can pick the microphone.
+<p align="center">
+  <a href="#install"><img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-202021?style=flat-square&labelColor=0f0f10"></a>
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-202021?style=flat-square&labelColor=0f0f10">
+  <img alt="Runs locally" src="https://img.shields.io/badge/runs-100%25%20locally-4cc38a?style=flat-square&labelColor=0f0f10">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-202021?style=flat-square&labelColor=0f0f10"></a>
+</p>
 
-<!-- Record a short demo (Win+Alt+R) and put the GIF here: it's the first thing people look at. -->
-<!-- ![demo](docs/demo.gif) -->
+<p align="center">
+  A live voice interpreter for calls. Speak Arabic, Hebrew or English in Zoom, WhatsApp or Teams,<br>
+  and the other side hears a natural voice in their language a couple of seconds after each sentence.<br>
+  Speech recognition, translation and the voice all run on your own PC.
+</p>
 
-## The island
+<p align="center">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#how-it-works"><b>How it works</b></a> ·
+  <a href="#under-the-hood"><b>Under the hood</b></a> ·
+  <a href="#settings"><b>Settings</b></a>
+</p>
 
-Bridge lives in a small pill at the top of your screen. Click it, or press **Ctrl+Alt+B** from any app, to turn it on or off.
+<br>
 
-<p align="center"><img src="docs/island.png" width="600" alt="Bridge island states"></p>
+<p align="center">
+  <img src="docs/demo.gif" width="720" alt="The Bridge island turning on, listening, and showing an Arabic sentence translated to Hebrew, then to English">
+</p>
 
-- The status dot: grey when off, amber while starting or translating, green when it's on. While you talk, the green
-  dot grows with your **real mic level**, so its motion always means something.
-- The `א—ع` mark in the expanded view is the bridge between the two scripts. Both read right to left, so it flows from the right.
-- After each sentence it expands to show what you said and what they heard, then shrinks back.
-- Right-click for the menu: on/off, **I speak** (auto-detect or a fixed language), **They hear**, **They also hear my
-  voice, quietly**, status only (hides your text), settings, log, quit. Every change applies right away, even mid-call.
+<br>
 
-<p align="center"><img src="docs/languages.png" width="600" alt="Bridge in Arabic, Hebrew and English"></p>
+## Install
+
+Windows 10 or 11. An NVIDIA GPU with 6 GB or more is recommended; without one it runs on the CPU, slower.
+
+**1. Download.** Green **Code** button → **Download ZIP**. Before unzipping, right-click the zip → **Properties** →
+tick **Unblock** → **OK**, or Windows' Smart App Control will block the setup. Unzip it somewhere it can stay.
+
+**2. Double-click `Setup.bat`.** It sets up everything on its own in 10 to 20 minutes, mostly downloads:
+Python 3.12, Ollama and the translation model, the VB-Cable virtual microphone (Windows asks for permission once),
+the speech and voice models, and a **Bridge** shortcut on your desktop.
+
+**3. Pick the microphone.** In your call app, set the microphone to **CABLE Output (VB-Audio Virtual Cable)**.
+
+| App | Where |
+|---|---|
+| Zoom | Settings → Audio → Microphone |
+| WhatsApp Desktop | Settings → Video & voice → Microphone |
+| Teams, Meet, Discord | the app's or site's microphone picker |
+
+Restart once if setup asks (that's for VB-Cable), open **Bridge** from your desktop, and press **Ctrl+Alt+B** in a call.
+Running `Setup.bat` again is always safe: it skips what's done and updates the rest.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[🎙️ Your mic] --> B[Voice activity detection<br/>webrtcvad]
-    B -->|one sentence| C[Speech-to-text + language ID<br/>Whisper large-v3-turbo · GPU]
-    C -->|text in ar / he / en| D[Translation<br/>Gemma 3 4B via Ollama · GPU]
-    D -->|text in the target language| E[Voice<br/>Piper · CPU]
-    E --> F[VB-Cable virtual mic]
-    F --> G[📞 Zoom / WhatsApp / Teams…]
+    A["🎙 Your mic"] --> B["Sentence detection<br/><sub>webrtcvad</sub>"]
+    B --> C["Speech to text + language<br/><sub>Whisper large-v3-turbo · GPU</sub>"]
+    C --> D["Translation<br/><sub>Gemma 3 4B via Ollama · GPU</sub>"]
+    D --> E["Voice<br/><sub>Piper · CPU</sub>"]
+    E --> F["Virtual mic<br/><sub>VB-Cable</sub>"]
+    F --> G["📞 Your call"]
 ```
 
-The call app uses the virtual cable as its microphone, so by default the other side hears only the translation. Turn on
-**They also hear my voice, quietly** and your real voice plays at 30% underneath, like a TV interpreter, so they hear
-your tone and know you're talking.
+Your call app listens to the virtual mic instead of your real one, so the other side hears the translation. You can let
+them also hear your own voice quietly underneath, like a TV interpreter, from the island's menu.
 
-### Engineering highlights
+Bridge lives in a small pill at the top of your screen. **Click it or press Ctrl+Alt+B** to turn it on or off,
+and **right-click** it to pick the languages.
 
-- **Fits a 6 GB GPU.** Whisper runs in int8 (~2 GB), the translator is a 4B model (~3 GB), and Hebrew TTS runs on CPU.
-  When you turn Bridge off, Whisper is released and Ollama is told to unload (`keep_alive: 0`), so the VRAM comes back.
-- **Language detection limited to three.** In auto mode Whisper identifies the language of every sentence. When it
-  mistakes Arabic for Persian or Urdu, Bridge takes the most likely of its own three languages and re-runs only that sentence.
-- **Pronunciation in scripts written without vowels.** Hebrew gets nikud from
-  [Phonikud](https://github.com/thewh1teagle/phonikud) before Piper speaks it. For Arabic, the translator writes full
-  tashkeel so espeak-ng pronounces it correctly, and the island strips it again for reading.
-- **Dialect-aware translation.** The prompt expects Palestinian/Levantine Arabic with Hebrew code-switching and
-  speech-recognition errors, and answers in spoken Palestinian Arabic (or MSA) when Arabic is the target. It gets the
-  last few sentences of the same language pair as context.
-- **Whisper hallucination filter.** It drops the phantom phrases Whisper is known to "hear" in Arabic silence
-  (e.g. "ترجمة نانسي قنقر").
-- **A live mixer into the call.** One continuous stream feeds the virtual cable: translated speech plus, optionally,
-  your mic resampled to 22.05 kHz underneath. Mic backlog is capped at 250 ms, so your voice never drifts behind you.
-- **Pipelined threads.** Capture → VAD → STT/translate → playback run in separate threads, so you can keep talking while
-  the previous sentence is still being translated.
-- **Global hotkey with zero dependencies.** `RegisterHotKey` through `ctypes`, on its own message-loop thread. No admin
-  rights and no keyboard-hook package.
-- **Dynamic Island UI in plain tkinter.** A borderless, always-on-top window with a transparent color key and an
-  anti-aliased pill drawn with Pillow. Resizes are timed with a CSS-style `cubic-bezier(0.22, 1, 0.36, 1)` curve solved
-  with Newton's method. Bundled fonts load privately for the process through `AddFontResourceExW`, so nothing gets
-  installed, and the window skips the redraw when nothing changed.
+| The dot | Means |
+|---|---|
+| Grey | Off. Nothing is loaded and the microphone is closed |
+| Amber | Starting, or translating your sentence |
+| Green | On. While you talk it grows with your real voice level |
 
-## Install
+<table>
+  <tr>
+    <td width="50%"><img src="docs/island.png" alt="Island states"></td>
+    <td width="50%"><img src="docs/languages.png" alt="Arabic, Hebrew and English, each in its own direction"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Every state of the island</sub></td>
+    <td align="center"><sub>Each line sits on its own script's side. The <code>א—ع</code> mark flows in the direction of the language they hear</sub></td>
+  </tr>
+</table>
 
-You need Windows 10 or 11. An NVIDIA GPU with 6 GB+ is recommended; without one it runs on the CPU, slower.
+## Under the hood
 
-1. **Download** this repo: the green **Code** button → **Download ZIP**. Before unzipping, right-click the zip →
-   **Properties** → tick **Unblock** → **OK**. Otherwise Windows' Smart App Control blocks `Setup.bat`, because it
-   came from the internet. Then unzip it somewhere it can stay (moving the folder later means running setup again).
-2. **Double-click `Setup.bat`.** It installs and sets up everything, about 10-20 minutes the first time:
-   Python 3.12, Ollama and the translation model, the VB-Cable virtual microphone (Windows asks for permission once),
-   the speech and voice models, and a **Bridge** shortcut on your desktop.
-   If Windows says "Windows protected your PC", click **More info → Run anyway**. If it says **"Smart App Control
-   blocked a file"**, you skipped the Unblock step: unblock the zip, extract it again (replace the files), and rerun.
-3. **In your call app, set the microphone to `CABLE Output (VB-Audio Virtual Cable)`**:
-   Zoom: Settings → Audio → Microphone · WhatsApp Desktop: Settings → Video & voice → Microphone ·
-   browser calls: the site's mic picker.
+- **Fits a 6 GB laptop GPU.** Whisper in int8 takes about 2 GB, the 4B translator about 3 GB, and the voices run on the
+  CPU. Turning Bridge off releases Whisper and tells Ollama to unload (`keep_alive: 0`), so the memory comes back.
+- **Language detection limited to three.** In auto mode Whisper identifies each sentence's language. When it mistakes
+  Arabic for Persian or Urdu, Bridge picks the most likely of its own three and re-runs only that sentence.
+- **Scripts written without vowels.** Hebrew gets nikud from [Phonikud](https://github.com/thewh1teagle/phonikud) before
+  Piper speaks it. For Arabic, the translator writes full tashkeel so espeak-ng pronounces it right, and the island
+  strips it again for reading.
+- **Dialect-aware prompts.** The translator expects Palestinian Arabic mixed with Hebrew words and speech-recognition
+  slips, answers in spoken Palestinian Arabic (or formal Arabic) when that's the target, and keeps the last few
+  sentences as context.
+- **A live mixer into the call.** One continuous stream feeds the virtual cable: the translated speech plus, if you
+  want, your mic resampled to 22.05 kHz underneath, with the backlog capped at 250 ms so your voice never lags.
+- **Pipelined threads.** Capture, sentence detection, recognition and translation, and playback run in parallel, so
+  you can keep talking while the last sentence is still being spoken.
+- **A global hotkey with no dependencies.** `RegisterHotKey` through `ctypes` on its own message-loop thread, with no
+  admin rights and no keyboard hook.
+- **A Dynamic Island in plain tkinter.** A borderless, always-on-top window with a transparent color key and an
+  anti-aliased pill drawn with Pillow. It resizes on a CSS `cubic-bezier(0.22, 1, 0.36, 1)` curve solved with Newton's
+  method, loads its bundled fonts privately through `AddFontResourceExW`, and skips redraws when nothing changed.
+- **Whisper hallucination filter.** It drops the phantom phrases Whisper is known to "hear" in silence, like
+  "ترجمة نانسي قنقر" or "Thanks for watching!".
 
-Restart your PC if setup tells you to (only the first time, for VB-Cable). Then open **Bridge** from your desktop and
-press **Ctrl+Alt+B** in a call.
+## Settings
 
-Running `Setup.bat` again is safe: it skips what's done and updates the rest.
+Right-click the island to change the languages, let them hear your voice underneath, or hide the text. Everything else
+is in `settings.json` (right-click → **Settings**); restart Bridge after editing it.
 
 <details>
-<summary>Manual install (for developers)</summary>
+<summary><b>All settings</b></summary>
+
+| Key | Default | Notes |
+|---|---|---|
+| `I_SPEAK` | `"auto"` | `"auto"`, `"ar"`, `"he"` or `"en"`. Also in the menu |
+| `THEY_HEAR` | `"he"` | `"ar"`, `"he"` or `"en"`. Also in the menu |
+| `ARABIC_STYLE` | `"palestinian"` | when they hear Arabic: `"palestinian"` (spoken) or `"msa"` (formal) |
+| `ORIGINAL_VOICE_VOLUME` | `0.0` | your real voice under the translation: `0` off, `0.3` quiet. Also in the menu |
+| `HOTKEY` | `"ctrl+alt+b"` | ctrl, alt, shift or win plus a letter, digit or F1–F24 |
+| `TRANSLATOR` | `"ollama"` | `"claude"` for cloud translation, better with slang; needs `ANTHROPIC_API_KEY` |
+| `MONITOR_DEVICE` | `null` | e.g. `"Headphones"`, to hear the translated voice yourself |
+| `END_OF_SPEECH_MS` | `700` | silence that ends a sentence; lower is faster but may cut you off |
+| `WHISPER_MODEL` | `"large-v3-turbo"` | `"medium"` if you're short on GPU memory |
+| `UNLOAD_MODELS_WHEN_OFF` | `true` | `false` turns on instantly but keeps GPU memory busy |
+| `ISLAND_SHOW_TEXT` | `true` | `false` shows status only, never what you said |
+
+</details>
+
+<details>
+<summary><b>Troubleshooting</b></summary>
+
+The island names the common problems itself: VB-Cable missing, Ollama not running, GPU libraries missing. Running
+`Setup.bat` again fixes most of them.
+
+- **"Smart App Control blocked a file":** unblock the zip (Properties → Unblock), extract it again over the old folder,
+  and run setup again.
+- **CUDA errors or "cublas64_12.dll not found":** update your NVIDIA driver and run `Setup.bat` again. Last resort:
+  set `"WHISPER_DEVICE": "cpu"` and `"WHISPER_COMPUTE": "int8"`.
+- **Odd Arabic in the log:** Whisper is weaker on spoken dialect than on formal Arabic. `"TRANSLATOR": "claude"` repairs
+  recognition slips better.
+- **Nothing happens when you open Bridge:** look at `bridge.log` in its folder (or right-click the island → Log).
+- **You moved the folder:** run `Setup.bat` again so the shortcut points to the new place.
+
+</details>
+
+<details>
+<summary><b>Development</b></summary>
 
 Python 3.12 (3.13 isn't supported by the Hebrew phonemizer yet), [Ollama](https://ollama.com) with
 `ollama pull gemma3:4b`, and [VB-Cable](https://vb-audio.com/Cable/).
@@ -97,76 +165,41 @@ py -3.12 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 pip install -r requirements-gpu.txt   # NVIDIA only
-python prefetch.py                    # optional: download all models now
+python prefetch.py                    # download all models now (optional)
 python app.py                         # the island
-python main.py                        # console only, prints what it hears and says
+python main.py                        # console only: prints what it hears and says
 python main.py --devices              # list audio devices
+pip install -r requirements-dev.txt; pytest
 ```
 
-`build.bat` packages it as a standalone `dist\Bridge\Bridge.exe` with PyInstaller.
+The tests cover sentence detection, transcript cleaning, language selection, the prompts, the language menu, the mixer
+and the hotkey parser, so they need no GPU, microphone or Windows. `build.bat` packages a standalone
+`dist\Bridge\Bridge.exe` with PyInstaller, and `python docs/render.py` re-renders the images on this page.
+
 </details>
-
-## Configuration
-
-On first run, `settings.json` is created next to the app (right-click the island → Settings). Restart Bridge after editing it.
-
-| Key | Default | Notes |
-|---|---|---|
-| `I_SPEAK` | `"auto"` | `"auto"`, `"ar"`, `"he"` or `"en"`. Also in the island's right-click menu |
-| `THEY_HEAR` | `"he"` | `"ar"`, `"he"` or `"en"`. Also in the island's right-click menu |
-| `ARABIC_STYLE` | `"palestinian"` | when they hear Arabic: `"palestinian"` (spoken) or `"msa"` (formal) |
-| `HOTKEY` | `"ctrl+alt+b"` | any of ctrl, alt, shift, win plus a letter, digit or F1–F24 |
-| `TRANSLATOR` | `"ollama"` | `"claude"` for cloud translation (better with slang; needs `ANTHROPIC_API_KEY`) |
-| `ORIGINAL_VOICE_VOLUME` | `0.0` | your real voice under the translation: `0` off, `0.3` quiet. Also in the menu |
-| `MONITOR_DEVICE` | `null` | e.g. `"Headphones"`, to also hear the Hebrew voice yourself |
-| `END_OF_SPEECH_MS` | `700` | silence that ends a sentence; lower = faster but may cut you off |
-| `WHISPER_MODEL` | `"large-v3-turbo"` | `"medium"` if you're short on VRAM |
-| `UNLOAD_MODELS_WHEN_OFF` | `true` | `false` = instant on, but keeps VRAM busy |
-| `ISLAND_SHOW_TEXT` | `true` | `false` = status only, never shows what you said |
-
-## Troubleshooting
-
-The island tells you the common problems directly: VB-Cable missing, Ollama not running, GPU libraries missing.
-Most of them are fixed by running `Setup.bat` again.
-
-- **"cublas64_12.dll not found" / CUDA errors:** run `pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"` again and
-  update your NVIDIA driver. Last resort: set `"WHISPER_DEVICE": "cpu"` and `"WHISPER_COMPUTE": "int8"` (slower).
-- **Weird Arabic in the log:** Whisper is weaker on spoken dialect. Try `"TRANSLATOR": "claude"`, which repairs
-  recognition mistakes better.
-- **Nothing happens when I open Bridge:** check `bridge.log` in the Bridge folder (or right-click the island → Log).
-
-## Tests
-
-```powershell
-pip install -r requirements-dev.txt
-pytest
-```
-
-They cover sentence segmentation, transcript cleaning, language selection, prompts, the language menu and hotkey
-parsing, so they need no GPU, mic or Windows.
 
 ## Limitations
 
-- Latency is about 2–4 s after you finish a sentence. It translates sentence by sentence, not word by word.
-- One direction at a time: your voice gets translated, the other side's audio doesn't.
-- Whisper is weaker on spoken dialect than on Modern Standard Arabic.
-- The Arabic voice (Piper, Jordanian speaker) sounds more robotic than the Hebrew and English ones.
+- About 2 to 4 seconds after you finish a sentence. It translates sentence by sentence, not word by word.
+- Only your voice gets translated; the other side's audio reaches you as is.
+- Whisper is weaker on spoken dialect than on formal Arabic.
+- The Arabic voice sounds more robotic than the Hebrew and English ones.
 
 ## Roadmap
 
-- [ ] v2: turn on automatically when a call starts (Windows' microphone-in-use registry)
-- [ ] Two-way mode: the other side's speech as subtitles in your language (WASAPI loopback)
-- [ ] Streaming translation, to start speaking before the sentence ends
-- [ ] Voice cloning, so the Hebrew comes out in your own voice
+- [ ] Turn on by itself when a call starts
+- [ ] Two-way: the other side's speech as subtitles in your language
+- [ ] Streaming translation that starts speaking before the sentence ends
+- [ ] Voice cloning, so the translation sounds like you
 
-## Credits & licenses
+## Credits
 
-Code: MIT © Mohamad Mahajna.
-Island design follows [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), CC BY 4.0.
-Uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Ollama](https://ollama.com),
-[Phonikud](https://github.com/thewh1teagle/phonikud), [piper-onnx](https://github.com/thewh1teagle/piper-onnx) and
-[Piper voices](https://huggingface.co/rhasspy/piper-voices) (ar_JO-kareem, en_US-lessac).
-Fonts: Noto Sans, Noto Sans Arabic and Noto Sans Hebrew, SIL Open Font License (`fonts/OFL.txt`). The Arabic and Hebrew
-faces are merged with Noto Sans (as "Bridge Arabic" and "Bridge Hebrew") so digits and punctuation render inside sentences.
-**Note:** the Hebrew voice model downloaded at runtime is licensed **non-commercial**, and each Piper voice has its own
-license on its model card. Check them before any commercial use.
+Code: MIT © Mohamad Mahajna. Interface design follows [unslop](https://github.com/heydamir/unslop) by
+Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), CC BY 4.0.
+Built on [faster-whisper](https://github.com/SYSTRAN/faster-whisper), [Ollama](https://ollama.com),
+[Phonikud](https://github.com/thewh1teagle/phonikud), [piper-onnx](https://github.com/thewh1teagle/piper-onnx) and the
+[Piper voices](https://huggingface.co/rhasspy/piper-voices) ar_JO-kareem and en_US-lessac.
+Fonts: Noto Sans, Noto Sans Arabic and Noto Sans Hebrew under the SIL Open Font License (`fonts/OFL.txt`); the Arabic
+and Hebrew faces are merged with Noto Sans as "Bridge Arabic" and "Bridge Hebrew" so digits and punctuation render
+inside sentences. The Hebrew voice model downloaded at runtime is licensed **non-commercial**, and each Piper voice has
+its own license on its model card; check them before any commercial use.
