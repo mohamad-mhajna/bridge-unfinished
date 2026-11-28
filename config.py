@@ -48,7 +48,7 @@ MAX_SEGMENT_SECONDS = 12  # long monologues get cut here so the delay stays shor
 # "ollama" = fully local (free, offline)   |   "claude" = cloud (better with dialect)
 TRANSLATOR = "ollama"
 
-OLLAMA_URL = "http://localhost:11434"
+OLLAMA_URL = "http://127.0.0.1:11434"   # not localhost: that can resolve to IPv6, Ollama listens on IPv4
 OLLAMA_MODEL = "gemma3:4b"           # ~3.3 GB VRAM. Run once:  ollama pull gemma3:4b
 
 CLAUDE_MODEL = "claude-haiku-5-5"    # needs env var ANTHROPIC_API_KEY

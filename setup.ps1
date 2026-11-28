@@ -71,11 +71,19 @@ if (-not $Ollama) {
     if (-not $Ollama) { Fail "Ollama didn't install. Get it from ollama.com and run setup again." }
 }
 function Ollama-Up {
-    try { Invoke-RestMethod "http://localhost:11434/api/tags" -TimeoutSec 2 | Out-Null; return $true } catch { return $false }
+    # 127.0.0.1, not localhost: localhost can resolve to IPv6 (::1) while Ollama listens on IPv4 only
+    try { $r = Invoke-WebRequest "http://127.0.0.1:11434/api/version" -UseBasicParsing -TimeoutSec 3; return ($r.StatusCode -eq 200) } catch { return $false }
 }
 if (-not (Ollama-Up)) {
-    Start-Process -FilePath $Ollama -ArgumentList "serve" -WindowStyle Hidden
-    for ($i = 0; $i -lt 30 -and -not (Ollama-Up); $i++) { Start-Sleep -Seconds 1 }
+    # Right after installing, the Ollama app is often still starting its server. Give it time,
+    # and only start one ourselves if nothing shows up.
+    Note "Waiting for Ollama to start (up to 2 minutes the first time)..."
+    for ($i = 0; $i -lt 20 -and -not (Ollama-Up); $i++) { Start-Sleep -Seconds 1 }
+    if (-not (Ollama-Up)) {
+        $App = Join-Path (Split-Path $Ollama) "ollama app.exe"
+        if (Test-Path $App) { Start-Process -FilePath $App } else { Start-Process -FilePath $Ollama -ArgumentList "serve" -WindowStyle Hidden }
+        for ($i = 0; $i -lt 100 -and -not (Ollama-Up); $i++) { Start-Sleep -Seconds 1 }
+    }
     if (-not (Ollama-Up)) { Fail "Ollama is installed but not answering. Open the Ollama app once, then run setup again." }
 }
 & $Ollama pull gemma3:4b
