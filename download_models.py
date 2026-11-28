@@ -1,4 +1,5 @@
 """Downloads each language's voice the first time it's used. The app calls this itself."""
+import json
 import os
 import urllib.request
 
@@ -32,8 +33,26 @@ def ensure_voice(lang: str, models_dir: str) -> dict:
             print("downloading", name, "...", flush=True)
             urllib.request.urlretrieve(url, path + ".part")
             os.replace(path + ".part", path)
+        if path.endswith(".json"):
+            make_ascii(path)
         paths[key] = path
     return paths
+
+
+def make_ascii(path: str):
+    """Voice configs hold IPA symbols (ʃ, ʔ, ...). piper-onnx opens them without an encoding, so on
+    Windows they're read as cp1252 and fail. Rewriting them with \\u escapes makes them pure ASCII,
+    which reads the same in any encoding and decodes to exactly the same JSON."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        raw.decode("ascii")
+        return                                  # already fine
+    except UnicodeDecodeError:
+        pass
+    data = json.loads(raw.decode("utf-8"))
+    with open(path, "w", encoding="ascii") as f:
+        json.dump(data, f, ensure_ascii=True, indent=2)
 
 
 if __name__ == "__main__":

@@ -16,9 +16,19 @@ if getattr(sys, "frozen", False) or sys.stdout is None:
     _log = open(LOG_FILE, "a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stderr = _log
 
+# Windows defaults to the cp1252 encoding for files; some libraries assume UTF-8 (Arabic, Hebrew,
+# IPA symbols). Restart once in Python's UTF-8 mode so every open() reads them correctly.
+if (sys.platform == "win32" and not sys.flags.utf8_mode and not getattr(sys, "frozen", False)
+        and not os.environ.get("BRIDGE_NO_UTF8_RESTART")):
+    os.environ["BRIDGE_NO_UTF8_RESTART"] = "1"
+    import subprocess as _sp
+    _sp.Popen([sys.executable, "-X", "utf8", *sys.argv], close_fds=True)
+    sys.exit(0)
+
 import subprocess
 import threading
 import tkinter as tk
+import traceback
 
 import config
 import hotkey
@@ -67,7 +77,8 @@ class App:
                 try:
                     self.interp.start()
                 except Exception as e:
-                    log("Could not start:", repr(e))
+                    log("Could not start:", type(e).__name__, str(e)[:300])
+                    log(traceback.format_exc(limit=6)[-2000:])
                     self.interp.stop()
                     self.island.post("error", friendly(e))
         finally:

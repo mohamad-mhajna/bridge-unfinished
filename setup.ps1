@@ -155,7 +155,7 @@ $Targets = @(
 foreach ($dir in $Targets) {
     $lnk = $Shell.CreateShortcut((Join-Path $dir "Bridge.lnk"))
     $lnk.TargetPath = Join-Path $Venv "Scripts\pythonw.exe"      # pythonw: no black console window
-    $lnk.Arguments = '"' + (Join-Path $Root "app.py") + '"'
+    $lnk.Arguments = '-X utf8 "' + (Join-Path $Root "app.py") + '"'      # UTF-8 mode: Arabic/Hebrew files read correctly
     $lnk.WorkingDirectory = $Root
     $lnk.IconLocation = Join-Path $Root "assets\bridge.ico"
     $lnk.Description = "Live interpreter for calls"
@@ -174,5 +174,5 @@ if ($NeedReboot) {
     Write-Host "  Setup finished. Restart your PC once (for VB-Cable), then open Bridge from your desktop." -ForegroundColor Green
 } else {
     Write-Host "  Setup finished. Starting Bridge: look for the pill at the top of your screen." -ForegroundColor Green
-    Start-Process -FilePath (Join-Path $Venv "Scripts\pythonw.exe") -ArgumentList ('"' + (Join-Path $Root "app.py") + '"') -WorkingDirectory $Root
+    Start-Process -FilePath (Join-Path $Venv "Scripts\pythonw.exe") -ArgumentList ('-X utf8 "' + (Join-Path $Root "app.py") + '"') -WorkingDirectory $Root
 }

@@ -5,6 +5,7 @@ REM Run Setup.bat first (it creates .venv with everything installed), then this.
 call .venv\Scripts\activate || (echo Create the venv first, see README & pause & exit /b 1)
 pip install pyinstaller
 
+set PYTHONUTF8=1
 pyinstaller app.py ^
   --name Bridge ^
   --noconsole ^
