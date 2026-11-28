@@ -68,16 +68,6 @@ and **right-click** it to pick the languages.
 | Amber | Starting, or translating your sentence |
 | Green | On. While you talk it grows with your real voice level |
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/island.png" alt="Island states"></td>
-    <td width="50%"><img src="docs/languages.png" alt="Arabic, Hebrew and English, each in its own direction"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Every state of the island</sub></td>
-    <td align="center"><sub>Each line sits on its own script's side. The <code>א—ع</code> mark flows in the direction of the language they hear</sub></td>
-  </tr>
-</table>
 
 ## Under the hood
 
