@@ -152,3 +152,27 @@ def test_voice_config_becomes_readable_as_cp1252(tmp_path):
         p.read_text(encoding="cp1252")
     make_ascii(str(p))
     assert json.loads(p.read_text(encoding="cp1252")) == cfg
+
+
+# ── echo ──
+from languages import target_script_share  # noqa: E402
+
+
+def test_echo_signature_is_detected():
+    assert target_script_share("أنا قצת ايف, تודה شשל", "he") > 0.3        # the real echo from the log
+
+
+def test_code_switching_is_not_echo():
+    assert target_script_share("مرحبا يا غادي شو الأخبار", "he") == 0
+    assert target_script_share("بدي أروح على ה-meeting بكرا", "he") < 0.3   # a borrowed word is fine
+    assert target_script_share("بدي اعمل תור عند الدكتور", "he") < 0.3
+
+
+def test_translator_retries_when_it_copies_context(monkeypatch):
+    import interpreter
+    t = interpreter.Translator()
+    t.pair = ("ar", "he")
+    t.history.append(("مرحبا", "אני קצת עייף, תודה ששאלת."))
+    answers = iter(["אני קצת עייף, תודה ששאלת.", "בסדר גמור"])
+    monkeypatch.setattr(t, "_ask", lambda text, prompt: next(answers))
+    assert t.translate("كل شي تمام", "ar", "he") == "בסדר גמור"
