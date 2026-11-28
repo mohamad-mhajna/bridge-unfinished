@@ -67,12 +67,14 @@ your tone and know you're talking.
 
 You need Windows 10 or 11. An NVIDIA GPU with 6 GB+ is recommended; without one it runs on the CPU, slower.
 
-1. **Download** this repo: the green **Code** button → **Download ZIP**, then unzip it somewhere permanent
-   (like `Documents\Bridge`, not Downloads).
+1. **Download** this repo: the green **Code** button → **Download ZIP**. Before unzipping, right-click the zip →
+   **Properties** → tick **Unblock** → **OK**. Otherwise Windows' Smart App Control blocks `Setup.bat`, because it
+   came from the internet. Then unzip it somewhere it can stay (moving the folder later means running setup again).
 2. **Double-click `Setup.bat`.** It installs and sets up everything, about 10-20 minutes the first time:
    Python 3.12, Ollama and the translation model, the VB-Cable virtual microphone (Windows asks for permission once),
    the speech and voice models, and a **Bridge** shortcut on your desktop.
-   If Windows says "Windows protected your PC", click **More info → Run anyway**: that's shown for any downloaded script.
+   If Windows says "Windows protected your PC", click **More info → Run anyway**. If it says **"Smart App Control
+   blocked a file"**, you skipped the Unblock step: unblock the zip, extract it again (replace the files), and rerun.
 3. **In your call app, set the microphone to `CABLE Output (VB-Audio Virtual Cable)`**:
    Zoom: Settings → Audio → Microphone · WhatsApp Desktop: Settings → Video & voice → Microphone ·
    browser calls: the site's mic picker.
