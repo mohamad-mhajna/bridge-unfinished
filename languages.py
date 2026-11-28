@@ -19,6 +19,18 @@ def strip_tashkeel(text: str) -> str:
     return _TASHKEEL.sub("", text)
 
 
+_SCRIPT = {"ar": re.compile(r"[\u0600-\u06FF]"), "he": re.compile(r"[\u0590-\u05FF]"), "en": re.compile(r"[A-Za-z]")}
+
+
+def target_script_share(text: str, dst: str) -> float:
+    """Share of letters written in the script of the language Bridge SPEAKS. When the mic hears Bridge's
+    own Hebrew voice while forced to Arabic, Whisper writes half the 'sentence' in Hebrew letters
+    (seen in a real log: "أنا قצת ايف, تودה شשל"). Normal code-switching borrows a word or two, far below that."""
+    counts = {k: len(r.findall(text)) for k, r in _SCRIPT.items()}
+    total = sum(counts.values())
+    return 0.0 if total == 0 else counts[dst] / total
+
+
 def pick_language(detected, probs, forced=None, allowed=CODES):
     """Which language you spoke.
     forced:   the language you set ("I speak"), or None for auto

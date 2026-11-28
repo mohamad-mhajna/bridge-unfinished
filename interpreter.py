@@ -18,9 +18,10 @@ import numpy as np
 import requests
 
 import config
-from languages import LANGS, pick_language, strip_tashkeel, system_prompt
+from languages import LANGS, target_script_share, pick_language, strip_tashkeel, system_prompt
 
 SAMPLE_RATE = 16000
+OLLAMA_CTX = 1024      # tokens of context for the translator: plenty for a sentence plus 3 of history
 FRAME_MS = 30
 FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000  # 480
 
@@ -153,14 +154,20 @@ class Translator:
             self.history.clear()
             self.pair = (src, dst)
         prompt = system_prompt(src, dst, config.ARABIC_STYLE)
-        if config.TRANSLATOR == "claude":
-            out = self._claude(text, prompt)
-        else:
-            out = self._ollama(text, prompt)
-        out = out.strip().strip('"').strip()
+        out = self._ask(text, prompt)
+        # small models sometimes copy an earlier answer from the context instead of translating:
+        # same output, different input -> ask again without any history
+        if out and any(out == old_out and text != old_in for old_in, old_out in self.history):
+            log("  the translator repeated an earlier answer, retrying without context")
+            self.history.clear()
+            out = self._ask(text, prompt)
         if out:
             self.history.append((text, out))
         return out
+
+    def _ask(self, text, prompt):
+        out = self._claude(text, prompt) if config.TRANSLATOR == "claude" else self._ollama(text, prompt)
+        return out.strip().strip('"').strip()
 
     def _ollama(self, text, prompt):
         r = requests.post(f"{config.OLLAMA_URL}/api/chat", timeout=60, json={
@@ -168,7 +175,9 @@ class Translator:
             "messages": [{"role": "system", "content": prompt}] + self._messages(text),
             "stream": False,
             "keep_alive": "30m",
-            "options": {"temperature": 0.2},
+            # one sentence in, one sentence out: a small context keeps the model (and its memory)
+            # small enough to stay fully on a 6 GB GPU next to Whisper, which is what makes it fast
+            "options": {"temperature": 0.2, "num_ctx": OLLAMA_CTX, "num_predict": 160},
         })
         r.raise_for_status()
         return r.json()["message"]["content"]
@@ -192,9 +201,18 @@ class Translator:
 
     def warm_up(self):
         if config.TRANSLATOR == "ollama":
-            # loads the model into VRAM now, instead of on your first sentence
+            # loads the model into VRAM now (with the same small context), instead of on your first sentence
             requests.post(f"{config.OLLAMA_URL}/api/generate", timeout=120,
-                          json={"model": config.OLLAMA_MODEL, "keep_alive": "30m"})
+                          json={"model": config.OLLAMA_MODEL, "keep_alive": "30m",
+                                "options": {"num_ctx": OLLAMA_CTX}})
+            try:   # where did it load? anything not on the GPU makes translation slow
+                for m in requests.get(f"{config.OLLAMA_URL}/api/ps", timeout=5).json().get("models", []):
+                    total, vram = m.get("size", 0), m.get("size_vram", 0)
+                    if total:
+                        log(f"Translator {m.get('name')}: {total / 1e9:.1f} GB, {100 * vram / total:.0f}% on the GPU"
+                            + ("" if vram >= total * 0.98 else "  <- partly on the CPU, translations will be slow"))
+            except Exception as e:
+                log("Could not read Ollama's memory use:", e)
 
     def unload(self):
         if config.TRANSLATOR == "ollama":
@@ -350,6 +368,7 @@ class Interpreter:
         self._threads = []
         self._stream = None
         self._mixer = None
+        self._deaf_until = 0.0        # ignore the mic until then: our own voice is playing on the speakers
         self.on_event = lambda event, data=None: None   # the island listens here
 
     def _load_models(self):
@@ -375,6 +394,10 @@ class Interpreter:
         cable = find_device(config.CALL_OUTPUT_DEVICE, "output")
         monitor = find_device(config.MONITOR_DEVICE, "output") if config.MONITOR_DEVICE else None
         self._mixer = CableMixer(cable)
+        import sounddevice as _sd
+        name = lambda i, kind: _sd.query_devices(i if i is not None else _sd.default.device[0 if kind == "in" else 1])["name"]
+        log(f"Mic: {name(mic, 'in')} | call output: {name(cable, 'out')}"
+            + (f" | monitor: {name(monitor, 'out')}" if monitor is not None else " | monitor: off"))
 
         vad = webrtcvad.Vad(config.VAD_AGGRESSIVENESS)
         segmenter = Segmenter(lambda f: vad.is_speech(f.tobytes(), SAMPLE_RATE))
@@ -391,12 +414,29 @@ class Interpreter:
 
         def vad_loop():
             last_level = 0.0
+            peak, quiet_since = 0.0, time.monotonic()
             while self.running:
                 try:
                     frame = self._frames.get(timeout=0.5)
                 except queue.Empty:
                     continue
+                if time.monotonic() < self._deaf_until:
+                    # Bridge itself is talking out loud: don't let the mic hear it and translate it again
+                    if segmenter.in_speech:
+                        segmenter.in_speech = False
+                        segmenter.frames = []
+                    segmenter.pre_roll.clear()
+                    segmenter.recent.clear()
+                    quiet_since = time.monotonic()
+                    continue
                 was_speaking = segmenter.in_speech
+                lvl = mic_level(frame)
+                peak = max(peak, lvl)
+                if not segmenter.in_speech and time.monotonic() - quiet_since > 15:
+                    # nothing for 15 s: say whether the mic hears anything at all
+                    log(f"No speech in the last 15 s (loudest mic level {peak:.2f}; "
+                        f"{'the mic seems silent or muted' if peak < 0.15 else 'sound but no speech detected'})")
+                    peak, quiet_since = 0.0, time.monotonic()
                 audio = segmenter.push(frame)
                 if segmenter.in_speech and not was_speaking:
                     self.on_event("listening")
@@ -404,9 +444,12 @@ class Interpreter:
                     last_level = time.monotonic()
                     self.on_event("level", mic_level(frame))
                 if audio is not None:
+                    log(f"Heard {len(audio) / SAMPLE_RATE:.1f} s of speech, recognizing...")
+                    quiet_since = time.monotonic()
                     self.on_event("thinking")
                     self._utterances.put(audio)
                 elif was_speaking and not segmenter.in_speech:
+                    quiet_since = time.monotonic()
                     self.on_event("idle")              # it was just a cough
 
         def work_loop():
@@ -420,6 +463,11 @@ class Interpreter:
                     t0 = time.perf_counter()
                     src, said = self._transcribe(audio)
                     if not said:
+                        log("  dropped: nothing understandable in it")
+                        self.on_event("idle")
+                        continue
+                    if src != dst and target_script_share(said, dst) > 0.3:
+                        log("  dropped: mixed scripts, that's Bridge hearing its own voice (echo)")
                         self.on_event("idle")
                         continue
                     if src == dst:
@@ -427,20 +475,26 @@ class Interpreter:
                         self.on_event("idle")
                         continue
                     t1 = time.perf_counter()
+                    log(f"  translating to {LANGS[dst]['name']}...")
                     translated = self.translator.translate(said, src, dst)
+                    log(f"  translated in {time.perf_counter() - t1:.1f} s: {strip_tashkeel(translated)[:120]}")
                     if not translated:
+                        log("  dropped: the translator returned nothing")
                         self.on_event("idle")
                         continue
                     t2 = time.perf_counter()
                     samples, sr = self.voices.get(dst).speak(translated)
                     t3 = time.perf_counter()
+                    if not self.running:
+                        log("  (finished after Bridge was turned off, not played)")
+                        continue
                     shown = strip_tashkeel(translated)   # diacritics help the voice, not the reader
                     log(f"{src.upper()}: {said}")
                     log(f"{dst.upper()}: {shown}   [stt {t1-t0:.1f}s  translate {t2-t1:.1f}s  voice {t3-t2:.1f}s]")
                     self._speech.put((samples, sr))
                     self.on_event("result", (src, said, dst, shown))
                 except Exception as e:  # keep the call going even if one sentence fails
-                    log("Error on this sentence:", e)
+                    log("  Error on this sentence:", type(e).__name__, str(e)[:300])
                     self.on_event("idle")
 
         def speak_loop():
@@ -451,7 +505,10 @@ class Interpreter:
                     continue
                 self._mixer.add_speech(samples, sr)
                 if monitor is not None:
-                    play(samples, sr, monitor)       # also in your headphones, if set
+                    # it's audible in the room now: stop listening until it's done, plus a short tail
+                    self._deaf_until = time.monotonic() + len(samples) / sr + 0.6
+                    play(samples, sr, monitor)
+                    self._deaf_until = time.monotonic() + 0.6
 
         self._stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16",
                                       blocksize=FRAME_SAMPLES, device=mic, callback=on_audio)
@@ -470,10 +527,13 @@ class Interpreter:
         segs, info = self.whisper.transcribe(audio, language=forced, **opts)
         lang = pick_language(info.language, getattr(info, "all_language_probs", None), forced)
         if lang is None:
+            log(f"  dropped: Whisper heard '{info.language}', not Arabic, Hebrew or English")
             return None, ""
         if lang != info.language:
             segs, info = self.whisper.transcribe(audio, language=lang, **opts)
-        return lang, clean_transcript(" ".join(s.text for s in segs))
+        raw = " ".join(s.text for s in segs)
+        log(f"  Whisper ({lang}, {info.language_probability:.0%} sure): {raw.strip()[:120]}")
+        return lang, clean_transcript(raw)
 
     def stop(self):
         if not self.running and self._mixer is None and self._stream is None:
@@ -492,9 +552,10 @@ class Interpreter:
         self._threads = []
         if config.UNLOAD_MODELS_WHEN_OFF:
             self.whisper = None
+            self.voices = Voices()          # the voices hold ~0.5 GB of RAM; let them go too
             self.translator.unload()
             gc.collect()
-            log("Models unloaded, GPU memory freed.")
+            log("Models unloaded, GPU and RAM freed.")
         if was_running:
             log("Interpreter OFF.")
             self.on_event("off")

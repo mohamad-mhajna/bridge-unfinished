@@ -129,6 +129,9 @@ The island names the common problems itself: VB-Cable missing, Ollama not runnin
   set `"WHISPER_DEVICE": "cpu"` and `"WHISPER_COMPUTE": "int8"`.
 - **Odd Arabic in the log:** Whisper is weaker on spoken dialect than on formal Arabic. `"TRANSLATOR": "claude"` repairs
   recognition slips better.
+- **It translates itself over and over:** that's the mic hearing the translation from your speakers. Bridge stops
+  listening while it talks and drops sentences that sound like its own voice, but for `MONITOR_DEVICE` headphones are
+  best. It also translates any speech near the mic, so pause videos while you use it.
 - **Nothing happens when you open Bridge:** look at `bridge.log` in its folder (or right-click the island → Log).
 - **You moved the folder:** run `Setup.bat` again so the shortcut points to the new place.
 
