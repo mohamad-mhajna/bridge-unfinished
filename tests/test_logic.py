@@ -138,3 +138,17 @@ def test_take_pads_and_splits_chunks():
     assert take(q, 5).tolist() == [1, 1, 1, 2, 2]
     assert take(q, 5).tolist() == [2, 2, 0, 0, 0]   # the rest, then silence
     assert not q
+
+
+# ── Windows encoding (the cp1252 crash from the first real run) ──
+def test_voice_config_becomes_readable_as_cp1252(tmp_path):
+    import json
+
+    from download_models import make_ascii
+    cfg = {"espeak": {"voice": "he"}, "phoneme_id_map": {"ɐ": [50], "ʃ": [96], "ⱱ": [129]}}
+    p = tmp_path / "voice.onnx.json"
+    p.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(UnicodeDecodeError):           # what piper-onnx hit on Windows
+        p.read_text(encoding="cp1252")
+    make_ascii(str(p))
+    assert json.loads(p.read_text(encoding="cp1252")) == cfg
