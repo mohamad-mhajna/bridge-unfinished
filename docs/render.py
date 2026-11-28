@@ -1,6 +1,7 @@
 """
 Renders the README images from the app's own fonts, colors and sizes:
     docs/banner.png   1280x640 header (also the repo's social preview)
+    docs/pipeline.png the how-it-works diagram
     docs/demo.gif     the island going through two real translations
 
     python docs/render.py      (needs Pillow built with raqm for Arabic/Hebrew shaping)
@@ -30,7 +31,7 @@ PAGE = "#141415"          # graphite page background around the island
 
 
 def font(path, px):
-    return ImageFont.truetype(path, px)
+    return ImageFont.truetype(path, round(px))
 
 
 def ease(t):
@@ -99,7 +100,7 @@ class Painter:
                 kw = self.f_key.getlength(k) / s + 12
                 fill = mix(SURFACE, "#3a3a3d" if pressed else RAISED, fade)
                 d.rounded_rectangle((x, cy - 10 * s, x + kw * s, cy + 10 * s), radius=5 * s, fill=fill,
-                                    outline=mix(SURFACE, HAIRLINE, fade), width=s)
+                                    outline=mix(SURFACE, HAIRLINE, fade), width=max(1, round(s)))
                 d.text((x + kw * s / 2, cy), k, font=self.f_key,
                        fill=mix(SURFACE, PRIMARY if pressed else MUTED, fade), anchor="mm")
                 x += (kw + 4) * s
@@ -109,7 +110,7 @@ class Painter:
         lang_of = {LANGS[k]["mark"]: k for k in LANGS}
         a, b = mark_order(src, dst)
         d.text((x + 4 * s, cy), a, font=self.f_mark[lang_of[a]], fill=color, anchor="mm")
-        d.line((x + 10 * s, cy, x + 18 * s, cy), fill=color, width=s)
+        d.line((x + 10 * s, cy, x + 18 * s, cy), fill=color, width=max(1, round(s)))
         d.text((x + 24 * s, cy), b, font=self.f_mark[lang_of[b]], fill=color, anchor="mm")
 
     def expanded(self, img, cx, top, w, h, src, said, dst, heard, fade=1.0):
@@ -140,23 +141,57 @@ def banner(path):
     d.rectangle((0, 0, W * s - 1, H * s - 1), outline=HAIRLINE, width=2 * s)
 
     # left: what it is, in plain words
-    big, sub, meta = font(F_LATIN, 96 * s), font(F_LATIN, 30 * s), font(F_LATIN, 20 * s)
-    x = 88 * s
-    d.text((x, 250 * s), "Bridge", font=big, fill=PRIMARY, anchor="ls")
-    d.text((x, 314 * s), "Speak your language in any call.", font=sub, fill=PRIMARY, anchor="ls")
-    d.text((x, 356 * s), "They hear theirs.", font=sub, fill=SECONDARY, anchor="ls")
-    d.text((x, 432 * s), "Arabic, Hebrew and English", font=meta, fill=MUTED, anchor="ls")
-    d.text((x, 462 * s), "Zoom, WhatsApp, Teams, Meet", font=meta, fill=MUTED, anchor="ls")
-    d.text((x, 492 * s), "Runs on your own PC", font=meta, fill=MUTED, anchor="ls")
+    big, sub, meta = font(F_LATIN, 96 * s), font(F_LATIN, 32 * s), font(F_LATIN, 20 * s)
+    x = 80 * s
+    d.text((x, 214 * s), "Bridge", font=big, fill=PRIMARY, anchor="ls")
+    d.text((x, 284 * s), "Speak your language", font=sub, fill=PRIMARY, anchor="ls")
+    d.text((x, 326 * s), "in any call.", font=sub, fill=PRIMARY, anchor="ls")
+    d.text((x, 368 * s), "They hear theirs.", font=sub, fill=SECONDARY, anchor="ls")
+    d.text((x, 440 * s), "Arabic, Hebrew and English", font=meta, fill=MUTED, anchor="ls")
+    d.text((x, 470 * s), "Zoom, WhatsApp, Teams, Meet", font=meta, fill=MUTED, anchor="ls")
+    d.text((x, 500 * s), "Runs on your own PC", font=meta, fill=MUTED, anchor="ls")
 
-    # right: the product itself, the moment a sentence lands
-    p = Painter(s)
-    cx = 924 * s
-    p.compact(img, cx, 212 * s, p.compact_width("Listening"), "listening", "Listening", r=6)
-    p.expanded(img, cx, 276 * s, 544, 88, "ar", "وين صرت؟ أنا بستناك عند المدخل",
+    # right: the product at 1.25x, so it still reads when GitHub shrinks the banner
+    p = Painter(2.5)
+    cx = round(872 * s)
+    p.compact(img, cx, 170 * s, p.compact_width("Listening"), "listening", "Listening", r=6)
+    p.expanded(img, cx, 240 * s, 544, 88, "ar", "وين صرت؟ أنا بستناك عند المدخل",
                "he", "איפה אתה? אני מחכה לך בכניסה")
-    p.expanded(img, cx, 388 * s, 544, 88, "he", "אני אגיע בעוד עשר דקות",
+    p.expanded(img, cx, 370 * s, 544, 88, "he", "אני אגיע בעוד עשר דקות",
                "en", "I'll be there in ten minutes")
+    img.resize((W, H), Image.LANCZOS).save(path, optimize=True)
+
+
+def pipeline(path):
+    """The how-it-works diagram, readable at README width (mermaid's version gets squeezed)."""
+    W, H, s = 1280, 300, 2
+    img = Image.new("RGB", (W * s, H * s), PAGE)
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, W * s - 1, H * s - 1), outline=HAIRLINE, width=2 * s)
+    title, sub, step = font(F_LATIN, 26 * s), font(F_LATIN, 18 * s), font(F_LATIN, 16 * s)
+    steps = [
+        ("You speak", "your real mic", None),
+        ("Hear", "Whisper · GPU", "text + language"),
+        ("Translate", "Gemma 3 4B · GPU", "into their language"),
+        ("Speak", "Piper · CPU", "a natural voice"),
+        ("They hear", "via VB-Cable", None),
+    ]
+    n, gap, top, bh = len(steps), 40, 78, 140
+    bw = (W - 2 * 56 - gap * (n - 1)) / n
+    for i, (t, sb, note) in enumerate(steps):
+        x0 = 56 + i * (bw + gap)
+        edge = i in (0, n - 1)
+        d.rounded_rectangle((x0 * s, top * s, (x0 + bw) * s, (top + bh) * s), radius=16 * s,
+                            fill=SURFACE if not edge else PAGE, outline=HAIRLINE if not edge else "#2c2c2f", width=2 * s)
+        cx = (x0 + bw / 2) * s
+        d.text((cx, (top + 58) * s), t, font=title, fill=PRIMARY, anchor="ms")
+        d.text((cx, (top + 92) * s), sb, font=sub, fill=SECONDARY if not edge else MUTED, anchor="ms")
+        if note:
+            d.text((cx, (top + bh + 36) * s), note, font=step, fill=MUTED, anchor="ms")
+        if i < n - 1:   # arrow to the next step
+            ax0, ax1, ay = (x0 + bw + 8) * s, (x0 + bw + gap - 8) * s, (top + bh / 2) * s
+            d.line((ax0, ay, ax1, ay), fill=MUTED, width=2 * s)
+            d.polygon([(ax1, ay), (ax1 - 8 * s, ay - 6 * s), (ax1 - 8 * s, ay + 6 * s)], fill=MUTED)
     img.resize((W, H), Image.LANCZOS).save(path, optimize=True)
 
 
@@ -253,5 +288,6 @@ def demo(path):
 
 if __name__ == "__main__":
     banner(os.path.join(HERE, "banner.png"))
+    pipeline(os.path.join(HERE, "pipeline.png"))
     demo(os.path.join(HERE, "demo.gif"))
-    print("rendered banner.png and demo.gif")
+    print("rendered banner.png, pipeline.png and demo.gif")
