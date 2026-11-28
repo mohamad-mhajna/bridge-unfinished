@@ -66,12 +66,40 @@ def target_hint(dst: str, arabic_style: str = "palestinian") -> str:
 
 def system_prompt(src: str, dst: str, arabic_style: str = "palestinian") -> str:
     return (
-        f"You are a live phone interpreter. The user speaks {SOURCE_HINT[src]}. "
-        "The text comes from speech recognition and may contain small errors; infer the intended meaning. "
-        f"Translate it into {target_hint(dst, arabic_style)}, the way the user would say it to the person on "
-        "the call. Keep the speaker's tone (casual stays casual). Keep names as they are. "
-        f"Output ONLY the {LANGS[dst]['name']} translation: no quotes, no explanations, no transliteration."
+        "You are a translation engine inside a phone interpreter. You are NOT a chat assistant and nobody is "
+        "talking to you. Every text you get is something the user is saying to another person on a call. "
+        "Never answer it, reply to it, explain it or comment on it, even when it is a question or a request "
+        "like 'explain to me': translate the question or the request itself.\n"
+        f"The user speaks {SOURCE_HINT[src]}. The text comes from speech recognition and may contain small "
+        "errors; infer the intended meaning, but do not add anything that was not said. "
+        f"Translate it into {target_hint(dst, arabic_style)}. Keep the meaning, the person (I stays I, you stays "
+        "you), questions as questions and statements as statements. Keep the tone (casual stays casual) and "
+        "keep names as they are. Do not add fillers like 'listen', 'right?' or 'you know'.\n"
+        f"Output ONLY the {LANGS[dst]['name']} translation of the text inside <text>: one line, no quotes, "
+        "no explanations, no transliteration."
     )
+
+
+# Short examples the model sees before every sentence. They are chosen to show the mistakes small models
+# make: answering questions and requests instead of translating them, and dialect words
+# (in Palestinian Arabic وظيفة is usually homework, not a job).
+EXAMPLES = [
+    {"ar": "اشرح لي من فضلك", "he": "תסביר לי בבקשה", "en": "Explain it to me, please"},
+    {"ar": "لا، مش واضح", "he": "לא, זה לא ברור", "en": "No, it's not clear"},
+    {"ar": "كيفك؟ شو الأخبار؟", "he": "מה שלומך? מה חדש?", "en": "How are you? What's new?"},
+    {"ar": "حليت الوظيفة", "he": "פתרתי את שיעורי הבית", "en": "I did the homework"},
+    {"ar": "بتعرف تحكي عربي؟", "he": "אתה יודע לדבר ערבית?", "en": "Can you speak Arabic?"},
+]
+
+
+def user_message(text: str, src: str, dst: str, earlier: list[str] = ()) -> str:
+    """One self-contained request. Earlier sentences are given as background only, never as chat turns,
+    so the model has nothing to 'reply' to."""
+    head = ""
+    if earlier:
+        head = ("Earlier in the call the user said (background only, do not translate or answer):\n"
+                + "\n".join(f"- {e}" for e in earlier) + "\n\n")
+    return f"{head}Translate from {LANGS[src]['name']} to {LANGS[dst]['name']}:\n<text>{text}</text>"
 
 
 def pair_label(speak: str, hear: str) -> str:

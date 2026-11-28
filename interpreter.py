@@ -18,10 +18,11 @@ import numpy as np
 import requests
 
 import config
-from languages import LANGS, target_script_share, pick_language, strip_tashkeel, system_prompt
+from languages import (EXAMPLES, LANGS, target_script_share, pick_language, strip_tashkeel, system_prompt,
+                       user_message)
 
 SAMPLE_RATE = 16000
-OLLAMA_CTX = 1024      # tokens of context for the translator: plenty for a sentence plus 3 of history
+OLLAMA_CTX = 2048      # tokens of context for the translator: plenty for a sentence plus 3 of history
 FRAME_MS = 30
 FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000  # 480
 
@@ -136,17 +137,26 @@ class Segmenter:
 
 
 # ── translation ───────────────────────────────────────────────────────
+def _looks_like_a_reply(said: str, out: str) -> bool:
+    """A translation keeps statements as statements. A question mark that wasn't there is the usual sign
+    that a small model started talking back ("explain to me" -> "what do you want me to explain?")."""
+    asked = "?" in said or "؟" in said
+    return "?" in out and not asked
+
+
 class Translator:
     def __init__(self):
         self.history = collections.deque(maxlen=config.CONTEXT_SENTENCES)
         self.pair = None
 
     def _messages(self, text):
+        src, dst = self.pair
         msgs = []
-        for said, translated in self.history:
-            msgs.append({"role": "user", "content": said})
-            msgs.append({"role": "assistant", "content": translated})
-        msgs.append({"role": "user", "content": text})
+        for ex in EXAMPLES:      # worked examples first: they show "translate, never answer"
+            msgs.append({"role": "user", "content": user_message(ex[src], src, dst)})
+            msgs.append({"role": "assistant", "content": ex[dst]})
+        earlier = [said for said, _ in self.history]
+        msgs.append({"role": "user", "content": user_message(text, src, dst, earlier)})
         return msgs
 
     def translate(self, text: str, src: str, dst: str) -> str:
@@ -155,6 +165,10 @@ class Translator:
             self.pair = (src, dst)
         prompt = system_prompt(src, dst, config.ARABIC_STYLE)
         out = self._ask(text, prompt)
+        if self.history and _looks_like_a_reply(text, out):
+            log("  the translator answered instead of translating, retrying without context")
+            self.history.clear()
+            out = self._ask(text, prompt)
         # small models sometimes copy an earlier answer from the context instead of translating:
         # same output, different input -> ask again without any history
         if out and any(out == old_out and text != old_in for old_in, old_out in self.history):
@@ -167,6 +181,8 @@ class Translator:
 
     def _ask(self, text, prompt):
         out = self._claude(text, prompt) if config.TRANSLATOR == "claude" else self._ollama(text, prompt)
+        out = out.strip().splitlines()[0] if out.strip() else ""
+        out = re.sub(r"</?text>", "", out)
         return out.strip().strip('"').strip()
 
     def _ollama(self, text, prompt):
@@ -177,7 +193,7 @@ class Translator:
             "keep_alive": "30m",
             # one sentence in, one sentence out: a small context keeps the model (and its memory)
             # small enough to stay fully on a 6 GB GPU next to Whisper, which is what makes it fast
-            "options": {"temperature": 0.2, "num_ctx": OLLAMA_CTX, "num_predict": 160},
+            "options": {"temperature": 0, "num_ctx": OLLAMA_CTX, "num_predict": 160},
         })
         r.raise_for_status()
         return r.json()["message"]["content"]
