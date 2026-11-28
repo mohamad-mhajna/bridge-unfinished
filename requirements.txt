@@ -1,0 +1,10 @@
+faster-whisper>=1.1.0
+sounddevice
+numpy
+requests
+webrtcvad-wheels
+onnxruntime
+phonikud-onnx
+piper-onnx
+phonikud @ https://github.com/thewh1teagle/phonikud/archive/refs/heads/main.zip
+pillow

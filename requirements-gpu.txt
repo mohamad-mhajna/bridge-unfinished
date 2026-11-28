@@ -1,0 +1,3 @@
+# Only on NVIDIA GPUs: the CUDA libraries Whisper needs. setup.ps1 installs these when it finds one.
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*

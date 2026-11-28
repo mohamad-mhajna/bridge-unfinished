@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build output
+build/
+dist/
+*.spec
+
+# Downloaded models and local runtime files
+models/
+settings.json
+bridge.log
+*.part
