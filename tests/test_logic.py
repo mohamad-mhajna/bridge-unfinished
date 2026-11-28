@@ -176,3 +176,27 @@ def test_translator_retries_when_it_copies_context(monkeypatch):
     answers = iter(["אני קצת עייף, תודה ששאלת.", "בסדר גמור"])
     monkeypatch.setattr(t, "_ask", lambda text, prompt: next(answers))
     assert t.translate("كل شي تمام", "ar", "he") == "בסדר גמור"
+
+
+def test_context_is_background_not_chat_turns():
+    import interpreter
+    t = interpreter.Translator()
+    t.pair = ("ar", "he")
+    t.history.append(("مرحبا", "שלום"))
+    msgs = t._messages("لا مش واضح")
+    last = msgs[-1]["content"]
+    assert "background only" in last and "مرحبا" in last and "<text>لا مش واضح</text>" in last
+    assert "שלום" not in str(msgs[-1])      # old translations are never shown as answers
+    assert msgs[1]["content"] == "תסביר לי בבקשה"   # worked example: a request gets translated
+
+
+def test_reply_detection_and_retry(monkeypatch):
+    import interpreter
+    assert interpreter._looks_like_a_reply("لا مش واضح", "מה אתה רוצה שאסביר?")
+    assert not interpreter._looks_like_a_reply("كيفك؟", "מה שלומך?")
+    t = interpreter.Translator()
+    t.pair = ("ar", "he")
+    t.history.append(("مرحبا", "שלום"))
+    answers = iter(["מה אתה רוצה שאסביר?", "לא, זה לא ברור"])
+    monkeypatch.setattr(t, "_ask", lambda text, prompt: next(answers))
+    assert t.translate("لا مش واضح", "ar", "he") == "לא, זה לא ברור"
